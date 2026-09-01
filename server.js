@@ -13,8 +13,6 @@ const db = createClient({
 });
 
 // ---------- Seguridad simple para el panel admin ----------
-// Protege /api/admin/* con una contraseña que envías en el header x-admin-password.
-// Es una protección básica, suficiente para un uso familiar/vecinal, no para datos sensibles.
 function requireAdmin(req, res, next) {
   if (req.header('x-admin-password') !== process.env.ADMIN_PASSWORD) {
     return res.status(401).json({ error: 'Contraseña de administrador incorrecta.' });
@@ -57,13 +55,14 @@ app.post('/api/pedidos', async (req, res) => {
   res.json({ ok: true, pedidoId });
 });
 
-// ---------- Panel admin ----------
+// ---------- Panel admin: pedidos ----------
 app.get('/api/admin/pedidos', requireAdmin, async (req, res) => {
   const pedidos = await db.execute('SELECT * FROM pedidos ORDER BY id DESC LIMIT 100');
   const items = await db.execute('SELECT * FROM pedido_items ORDER BY pedido_id DESC');
   res.json({ pedidos: pedidos.rows, items: items.rows });
 });
 
+// ---------- Panel admin: editar producto existente (precio / agotado) ----------
 app.put('/api/admin/productos/:id', requireAdmin, async (req, res) => {
   const { agotado, precio } = req.body;
   const updates = [];
@@ -77,5 +76,31 @@ app.put('/api/admin/productos/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Panel admin: crear producto nuevo ----------
+app.post('/api/admin/productos', requireAdmin, async (req, res) => {
+  const { nombre, nota, precio, categoria } = req.body;
+  if (!nombre || !precio || !categoria) {
+    return res.status(400).json({ error: 'Faltan datos: nombre, precio y categoría son obligatorios.' });
+  }
+  const result = await db.execute({
+    sql: `INSERT INTO productos (nombre, nota, precio, categoria, agotado) VALUES (?, ?, ?, ?, 0)`,
+    args: [nombre, nota || '', precio, categoria]
+  });
+  res.json({ ok: true, id: Number(result.lastInsertRowid) });
+});
+
+// ---------- Panel admin: borrar producto ----------
+app.delete('/api/admin/productos/:id', requireAdmin, async (req, res) => {
+  await db.execute({ sql: 'DELETE FROM productos WHERE id = ?', args: [req.params.id] });
+  res.json({ ok: true });
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`HABO backend escuchando en el puerto ${PORT}`));
+
+
+
+
+
+
+  
